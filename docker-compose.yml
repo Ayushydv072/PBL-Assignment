@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: notes-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-notes_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notes_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-notes_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-notes_user} -d ${POSTGRES_DB:-notes_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${DOCKERUSERNAME:-ayushydv072}/notes-fastapi-app:${IMAGE_TAG:-v0.1}
+    container_name: notes-fastapi-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      APP_NAME: ${APP_NAME:-Notes & To-Do API}
+      PORT: ${PORT:-8000}
+      APP_SECRET: ${APP_SECRET:-change-this-secret-key-in-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-notes_user}:${POSTGRES_PASSWORD:-notes_pass}@db:5432/${POSTGRES_DB:-notes_db}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

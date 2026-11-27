@@ -1,0 +1,104 @@
+name: CI/CD - Automated API Tests & Docker Hub Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  automated-api-tests:
+    name: Automated API Route Tests (FastAPI + PostgreSQL)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: notes_user
+          POSTGRES_PASSWORD: notes_pass
+          POSTGRES_DB: notes_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U notes_user -d notes_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Start FastAPI server against PostgreSQL
+        env:
+          DATABASE_URL: postgresql+psycopg://notes_user:notes_pass@localhost:5432/notes_db
+          APP_SECRET: ci-test-secret
+          PORT: "8000"
+        run: |
+          nohup uvicorn main:app --host 127.0.0.1 --port 8000 > server.log 2>&1 &
+          echo $! > server.pid
+
+      - name: Run automated route tests (automationTesting.py)
+        env:
+          BASE_URL: http://127.0.0.1:8000
+        run: |
+          python automationTesting.py
+          pytest automationTesting.py -v
+
+      - name: Print server logs on failure
+        if: failure()
+        run: cat server.log || true
+
+  build-and-push-docker:
+    name: Build Docker Image, Compose Smoke Test & Push to Docker Hub
+    needs: automated-api-tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 for Compose smoke test
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requests for Compose smoke test
+        run: pip install requests
+
+      - name: Prepare .env and verify Docker Compose stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+          BASE_URL=http://127.0.0.1:8000 python automationTesting.py
+          docker compose down -v
+
+      - name: Build and push image to Docker Hub (when secrets configured)
+        if: github.event_name != 'pull_request'
+        env:
+          DOCKER_USER: ${{ secrets.DOCKERUSERNAME }}
+          DOCKER_TOKEN: ${{ secrets.DOCKERTOKEN }}
+        run: |
+          TARGET_USER="${DOCKER_USER:-ayushydv072}"
+          docker build -t "${TARGET_USER}/notes-fastapi-app:v0.1" -t "${TARGET_USER}/notes-fastapi-app:latest" .
+
+          if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_TOKEN" ]; then
+            echo "::notice::DOCKERUSERNAME or DOCKERTOKEN secret is not configured yet. Docker image built and tested; skipping Docker Hub push."
+            exit 0
+          fi
+
+          echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+          docker push "${TARGET_USER}/notes-fastapi-app:v0.1"
+          docker push "${TARGET_USER}/notes-fastapi-app:latest"
