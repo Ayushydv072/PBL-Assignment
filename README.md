@@ -101,3 +101,12 @@ The workflow in [`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml) r
 ## Related Repository
 
 - Main Backend Development Coursework Repository: [Ayushydv072/BackendDevelopment](https://github.com/Ayushydv072/BackendDevelopment)
+
+## 4. PBL TASK 
+     PBL Assignment - DockerAPI (Containerized FastAPI Service)
+
+A containerized Student Management API built with FastAPI, tested automatically with pytest, and deployed through a GitHub Actions CI/CD pipeline to Docker Hub.
+
+- *Repository:* [Ayushydv072/PBL-Assignment](https://github.com/Ayushydv072/PBL-Assignment)
+- *Docker Hub Image:* [ayushydv072/notes-fastapi-app](https://hub.docker.com/r/ayushydv072/notes-fastapi-app)
+- *Live Hosted URL:* [Student Management API](https://pbl-assignment.onrender.com/)
